@@ -1,0 +1,304 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Canteen IQ – Admin Dashboard</title>
+
+<script>
+if (localStorage.getItem("adminLoggedIn") !== "true") {
+  window.location.href = "adminlogin.html";
+}
+</script>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #ffe6f0;
+}
+
+header {
+  background: #ff4d88;
+  color: white;
+  padding: 15px;
+  font-size: 26px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 15px;
+  padding: 15px;
+}
+
+.card {
+  background: white;
+  border-radius: 14px;
+  padding: 15px;
+  box-shadow: 0 6px 15px rgba(0,0,0,0.12);
+}
+
+#orderList {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.order {
+  border-bottom: 1px solid #ddd;
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  animation: slideIn 0.4s ease;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.paid { color: green; font-weight: bold; }
+.unpaid { color: red; font-weight: bold; }
+
+.filters button {
+  margin-right: 6px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: none;
+  cursor: pointer;
+  background: #ffd6e6;
+}
+
+.filters button.active {
+  background: #ff4d88;
+  color: white;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stat-box {
+  background: #fff0f6;
+  padding: 14px;
+  border-radius: 12px;
+  text-align: center;
+  font-weight: bold;
+}
+
+.crowd {
+  font-size: 42px;
+  text-align: center;
+  color: #ff4d88;
+}
+
+/* Calendar */
+.calendar {
+  font-size: 18px;
+  text-align: center;
+}
+.calendar .date {
+  font-size: 36px;
+  font-weight: bold;
+  color: #ff4d88;
+}
+
+.logout {
+  position: absolute;
+  right: 20px;
+  top: 18px;
+  background: white;
+  color: #ff4d88;
+  border: none;
+  padding: 6px 14px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+🍽️ CANTEEN IQ – ADMIN DASHBOARD
+<button class="logout" onclick="logout()">Logout</button>
+</header>
+
+<div class="dashboard">
+
+<!-- LEFT -->
+<div class="card">
+  <h2>Live Orders</h2>
+  <div class="filters">
+    <button onclick="setFilter('all')" class="active">All</button>
+    <button onclick="setFilter('PAID')">Paid</button>
+    <button onclick="setFilter('UNPAID')">Unpaid</button>
+  </div>
+  <div id="orderList"></div>
+</div>
+
+<!-- RIGHT -->
+<div>
+
+<div class="card">
+  <h3>Main Canteen Crowd</h3>
+  <div class="crowd" id="crowd">40</div>
+</div>
+
+<br>
+
+<div class="card stats">
+  <div class="stat-box">
+    Total Orders<br>
+    <span id="totalOrders">0</span>
+  </div>
+  <div class="stat-box">
+    Revenue (₹)<br>
+    <span id="totalRevenue">0</span>
+  </div>
+</div>
+
+<br>
+
+<div class="card calendar">
+  <div>Today</div>
+  <div class="date" id="calendarDate"></div>
+  <div id="calendarDay"></div>
+</div>
+
+<br>
+
+<div class="card">
+  <h3>Weekly Crowd Trend</h3>
+  <canvas id="chart" height="180"></canvas>
+</div>
+
+</div>
+</div>
+<script>
+let currentFilter = "all";
+
+// Initialize stats if not present
+if (!localStorage.getItem("adminStats")) {
+  localStorage.setItem("adminStats", JSON.stringify({
+    totalOrders: 0,
+    totalRevenue: 0
+  }));
+}
+
+function logout() {
+  localStorage.removeItem("adminLoggedIn");
+  location.href = "adminlogin.html";
+}
+
+function setFilter(type) {
+  currentFilter = type;
+  document.querySelectorAll(".filters button").forEach(b => b.classList.remove("active"));
+  event.target.classList.add("active");
+  loadOrders();
+}
+
+function loadOrders() {
+  const list = document.getElementById("orderList");
+  list.innerHTML = "";
+
+  const orders = JSON.parse(localStorage.getItem("orders")) || [];
+  const stats = JSON.parse(localStorage.getItem("adminStats"));
+
+  orders.forEach((order, index) => {
+
+    if (currentFilter !== "all" && order.paid !== currentFilter) return;
+
+    // Skip done orders for live display (optional, you can show them too)
+    if (order.done) return;
+
+    const div = document.createElement("div");
+    div.className = "order";
+
+    div.innerHTML = `
+      <div>
+        <b>${order.items.map(i => `${i.name} x${i.qty}`).join(", ")}</b><br>
+        ₹${order.total} • ${order.time}<br>
+        <small><b>From:</b> ${order.place || "Unknown"}</small>
+      </div>
+
+      <div>
+        <div class="${order.paid === "PAID" ? "paid" : "unpaid"}">
+          ${order.paid}
+        </div>
+        <br>
+        <button onclick="markDone(${index})"
+          style="padding:5px 10px;border:none;border-radius:12px;
+          background:#ff4d88;color:white;cursor:pointer;">
+          Mark as Done
+        </button>
+      </div>
+    `;
+
+    list.appendChild(div);
+  });
+
+  // Update total stats from localStorage
+  document.getElementById("totalOrders").innerText = stats.totalOrders;
+  document.getElementById("totalRevenue").innerText = stats.totalRevenue;
+}
+
+function markDone(index) {
+  const orders = JSON.parse(localStorage.getItem("orders")) || [];
+  const stats = JSON.parse(localStorage.getItem("adminStats"));
+
+  const order = orders[index];
+  if (order.done) return;
+
+  order.done = true;
+
+  // Increase total orders
+  stats.totalOrders += 1;
+
+  // Increase revenue only if paid and not already counted
+  if (order.paid === "PAID" && !order.counted) {
+    stats.totalRevenue += Number(order.total);
+    order.counted = true;
+  }
+
+  localStorage.setItem("orders", JSON.stringify(orders));
+  localStorage.setItem("adminStats", JSON.stringify(stats));
+
+  loadOrders();
+}
+
+function updateCrowd() {
+  document.getElementById("crowd").innerText =
+    Math.floor(Math.random() * 80) + 20;
+}
+
+function updateCalendar() {
+  const now = new Date();
+  document.getElementById("calendarDate").innerText =
+    now.toLocaleDateString("en-IN");
+  document.getElementById("calendarDay").innerText =
+    now.toLocaleDateString("en-IN", { weekday: "long" });
+}
+
+setInterval(updateCrowd, 5000);
+setInterval(loadOrders, 3000);
+updateCalendar();
+loadOrders();
+
+/* GRAPH */
+const ctx = document.getElementById("chart").getContext("2d");
+const data = [80, 60, 95, 70, 85, 50];
+ctx.beginPath();
+ctx.moveTo(40, 150 - data[0]);
+data.forEach((v,i)=>ctx.lineTo(40+i*50,150-v));
+ctx.strokeStyle="#ff4d88";
+ctx.lineWidth=3;
+ctx.stroke();
+</script>
+
+</body>
+</html>
